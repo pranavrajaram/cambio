@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Cambio</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0d1117; --surface: #161b22; --card-bg: #21262d; --accent: #58a6ff;
+  --red: #f85149; --green: #3fb950; --gold: #d29922; --text: #e6edf3; --muted: #8b949e;
+  --card-w: 60px; --card-h: 84px; --radius: 8px;
+}
+html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+body { display: flex; justify-content: center; align-items: center; }
+
+/* ===================== SCREENS ===================== */
+.screen { display: none; flex-direction: column; align-items: center; width: 100%; max-width: 500px; padding: 20px; }
+.screen.active { display: flex; }
+
+/* ===================== LOBBY ===================== */
+#lobby { gap: 24px; justify-content: center; height: 100%; }
+#lobby h1 { font-size: 3rem; font-weight: 800; letter-spacing: -2px; background: linear-gradient(135deg, var(--accent), var(--green)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+#lobby p.subtitle { color: var(--muted); font-size: 0.9rem; margin-top: -16px; }
+.lobby-form { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.lobby-form input { background: var(--surface); border: 1px solid #30363d; border-radius: var(--radius); padding: 12px 16px; font-size: 1rem; color: var(--text); outline: none; }
+.lobby-form input:focus { border-color: var(--accent); }
+.lobby-row { display: flex; gap: 10px; }
+.lobby-row input { flex: 1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 24px; border-radius: var(--radius); border: none; font-size: 1rem; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+.btn:active { transform: scale(0.96); }
+.btn-primary { background: var(--accent); color: #000; }
+.btn-primary:hover { background: #79c0ff; }
+.btn-green { background: var(--green); color: #000; }
+.btn-green:hover { background: #56d364; }
+.btn-red { background: var(--red); color: #fff; }
+.btn-gold { background: var(--gold); color: #000; }
+.btn-sm { padding: 8px 16px; font-size: 0.85rem; }
+.btn:disabled { opacity: 0.4; pointer-events: none; }
+.error-msg { color: var(--red); font-size: 0.85rem; min-height: 1.2em; }
+
+/* ===================== WAITING ROOM ===================== */
+#waiting { gap: 20px; justify-content: center; height: 100%; }
+#waiting h2 { font-size: 1.5rem; }
+.room-code { font-size: 2.5rem; font-weight: 800; letter-spacing: 8px; color: var(--accent); background: var(--surface); padding: 12px 32px; border-radius: var(--radius); }
+.player-list { list-style: none; width: 100%; }
+.player-list li { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--surface); border-radius: var(--radius); margin-bottom: 6px; font-size: 1rem; }
+.player-list .host-badge { font-size: 0.7rem; background: var(--gold); color: #000; padding: 2px 8px; border-radius: 4px; font-weight: 700; }
+.player-list .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+
+/* ===================== GAME ===================== */
+#game { padding: 0; max-width: 100%; width: 100%; height: 100vh; position: relative; overflow: hidden; }
+.game-container { display: flex; flex-direction: column; height: 100%; width: 100%; }
+
+/* Top bar */
+.top-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid #30363d; flex-shrink: 0; z-index: 10; }
+.top-bar .turn-info { font-size: 0.85rem; color: var(--muted); }
+.top-bar .turn-info .active-name { color: var(--accent); font-weight: 700; }
+.top-bar .room-badge { font-size: 0.7rem; color: var(--muted); background: var(--card-bg); padding: 2px 8px; border-radius: 4px; }
+.rules-toggle { background: none; border: 1px solid #30363d; color: var(--muted); padding: 4px 10px; border-radius: 4px; font-size: 0.75rem; cursor: pointer; }
+
+/* Opponents */
+.opponents-area { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; flex-shrink: 0; overflow-x: auto; }
+.opponent { background: var(--surface); border-radius: var(--radius); padding: 6px 8px; text-align: center; min-width: 80px; transition: box-shadow 0.2s; }
+.opponent.is-turn { box-shadow: 0 0 0 2px var(--accent), 0 0 12px rgba(88,166,255,0.3); }
+.opponent .opp-name { font-size: 0.7rem; color: var(--muted); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 80px; }
+.opponent .opp-name.disconnected { color: var(--red); }
+.opponent .opp-cards { display: flex; gap: 3px; justify-content: center; flex-wrap: wrap; }
+.opp-card { width: 28px; height: 40px; border-radius: 4px; background: linear-gradient(135deg, #1a3a5c, #0f3460); border: 1px solid #30363d; font-size: 0.5rem; display: flex; align-items: center; justify-content: center; color: #fff; cursor: pointer; transition: all 0.15s; position: relative; }
+.opp-card.empty { opacity: 0.2; background: transparent; border-style: dashed; }
+.opp-card.highlight { box-shadow: 0 0 0 2px var(--gold); cursor: pointer; }
+.opp-card.stickable { box-shadow: 0 0 0 2px var(--green); animation: pulse 0.5s infinite alternate; }
+
+/* Table center */
+.table-center { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 16px; flex-shrink: 0; }
+.pile { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pile-label { font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.deck-card { width: var(--card-w); height: var(--card-h); border-radius: 6px; background: linear-gradient(135deg, #1a3a5c, #0f3460); border: 2px solid #30363d; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s; position: relative; }
+.deck-card:hover { border-color: var(--accent); }
+.deck-card .deck-count { font-size: 1.2rem; font-weight: 700; color: rgba(255,255,255,0.5); }
+.deck-card.clickable { box-shadow: 0 0 0 2px var(--accent); animation: pulse 0.5s infinite alternate; }
+.discard-pile { width: var(--card-w); height: var(--card-h); border-radius: 6px; border: 2px dashed #30363d; display: flex; align-items: center; justify-content: center; position: relative; }
+.discard-pile.has-card { border: none; }
+.discard-pile.sticking { animation: stickPulse 0.4s infinite alternate; }
+
+/* Drawn card area */
+.drawn-area { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px; min-height: 56px; flex-shrink: 0; }
+.drawn-card-wrapper { position: relative; }
+.drawn-label { font-size: 0.65rem; color: var(--muted); margin-bottom: 2px; text-align: center; }
+
+/* Player hand */
+.my-hand { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 12px; flex-shrink: 0; }
+.my-hand-label { font-size: 0.7rem; color: var(--muted); }
+.my-cards { display: grid; grid-template-columns: repeat(2, var(--card-w)); gap: 8px; justify-content: center; }
+
+/* Action bar */
+.action-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; flex-shrink: 0; flex-wrap: wrap; min-height: 52px; }
+
+/* Status message */
+.status-bar { text-align: center; font-size: 0.8rem; color: var(--muted); padding: 4px 12px; min-height: 1.5em; flex-shrink: 0; }
+.status-bar .highlight { color: var(--accent); font-weight: 600; }
+
+/* ===================== CARDS ===================== */
+.card {
+  width: var(--card-w); height: var(--card-h); border-radius: 6px; position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: 700; cursor: default; transition: all 0.15s; user-select: none;
+  flex-shrink: 0;
+}
+.card-front {
+  background: #f0f0f0; border: 2px solid #ccc; color: #1a1a2e;
+}
+.card-front.red { color: #d32f2f; border-color: #e57373; }
+.card-front.black { color: #212121; border-color: #9e9e9e; }
+.card-back {
+  background: linear-gradient(135deg, #1a3a5c, #0f3460); border: 2px solid #30363d;
+  color: rgba(255,255,255,0.2);
+}
+.card .rank { font-size: 1rem; line-height: 1; }
+.card .suit { font-size: 0.8rem; line-height: 1; }
+.card .joker-label { font-size: 0.55rem; font-weight: 800; }
+.card.clickable { cursor: pointer; box-shadow: 0 0 0 2px var(--accent); }
+.card.clickable:hover { transform: translateY(-4px); box-shadow: 0 0 0 2px var(--accent), 0 4px 12px rgba(88,166,255,0.4); }
+.card.selected { box-shadow: 0 0 0 3px var(--gold); transform: translateY(-6px); }
+.card.stickable { cursor: pointer; }
+.card.stickable:hover { box-shadow: 0 0 0 2px var(--green); }
+.card.empty-slot { opacity: 0.15; background: transparent; border: 2px dashed #30363d; }
+.card.peek-reveal { animation: peekFlash 0.3s ease; }
+.card.stick-success { animation: stickSuccess 0.4s ease; }
+.card.stick-fail { animation: stickFail 0.3s ease; }
+
+/* ===================== GAME OVER ===================== */
+#gameover { gap: 20px; justify-content: center; height: 100%; }
+#gameover h2 { font-size: 1.8rem; }
+.winner-name { font-size: 2rem; font-weight: 800; color: var(--gold); }
+.scores-table { width: 100%; border-collapse: collapse; }
+.scores-table th, .scores-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #30363d; }
+.scores-table th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; }
+.scores-table .winner-row { background: rgba(210,153,34,0.1); }
+.scores-table .cards-display { display: flex; gap: 4px; flex-wrap: wrap; }
+.mini-card { display: inline-flex; align-items: center; gap: 2px; font-size: 0.7rem; background: var(--surface); padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
+.mini-card.red { color: var(--red); }
+
+/* Round scores */
+.round-scores { width: 100%; margin-top: 10px; }
+.round-scores summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
+
+/* ===================== RULES PANEL ===================== */
+.rules-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; justify-content: center; align-items: flex-start; padding: 20px; overflow-y: auto; }
+.rules-overlay.active { display: flex; }
+.rules-panel { background: var(--surface); border-radius: var(--radius); padding: 20px; max-width: 440px; width: 100%; max-height: 90vh; overflow-y: auto; position: relative; }
+.rules-panel h3 { margin-bottom: 12px; }
+.rules-panel .close-rules { position: absolute; top: 12px; right: 12px; background: none; border: none; color: var(--muted); font-size: 1.2rem; cursor: pointer; }
+.rules-panel section { margin-bottom: 14px; }
+.rules-panel section h4 { font-size: 0.85rem; color: var(--accent); margin-bottom: 4px; }
+.rules-panel section p, .rules-panel section li { font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+.rules-panel ul { padding-left: 16px; }
+
+/* ===================== OVERLAYS ===================== */
+.cambio-flash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.6); z-index: 50; pointer-events: none; animation: cambioIn 0.3s ease; }
+.cambio-flash h1 { font-size: 4rem; font-weight: 900; color: var(--gold); text-shadow: 0 0 40px rgba(210,153,34,0.6); animation: cambioText 0.8s ease; }
+.cambio-flash .caller { font-size: 1.2rem; color: var(--text); margin-top: 8px; text-align: center; }
+.peek-timer { position: absolute; bottom: -6px; left: 0; right: 0; height: 4px; background: var(--card-bg); border-radius: 2px; overflow: hidden; }
+.peek-timer .bar { height: 100%; background: var(--accent); border-radius: 2px; transition: width linear; }
+
+/* Confetti */
+.confetti-container { position: fixed; inset: 0; pointer-events: none; z-index: 200; overflow: hidden; }
+.confetti { position: absolute; width: 10px; height: 10px; top: -10px; animation: confettiFall linear forwards; }
+
+/* One-hand reminder */
+.one-hand { position: fixed; bottom: 8px; left: 8px; font-size: 0.65rem; color: var(--muted); opacity: 0.5; z-index: 5; }
+
+/* ===================== ANIMATIONS ===================== */
+@keyframes pulse { from { opacity: 0.7; } to { opacity: 1; } }
+@keyframes stickPulse { from { box-shadow: 0 0 0 2px var(--green); } to { box-shadow: 0 0 12px 4px var(--green); } }
+@keyframes peekFlash { 0% { transform: scale(1); } 50% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes stickSuccess { 0% { transform: scale(1); } 50% { transform: scale(0.8); opacity: 0.5; } 100% { transform: scale(0) translateY(-40px); opacity: 0; } }
+@keyframes stickFail { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@keyframes cambioIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cambioText { 0% { transform: scale(0.3); opacity: 0; } 60% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes confettiFall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+}
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ===================== RESPONSIVE ===================== */
+@media (max-width: 400px) {
+  :root { --card-w: 50px; --card-h: 70px; }
+  .room-code { font-size: 2rem; letter-spacing: 6px; }
+  .cambio-flash h1 { font-size: 3rem; }
+}
+@media (min-width: 600px) {
+  :root { --card-w: 70px; --card-h: 98px; }
+  .opp-card { width: 34px; height: 48px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ==================== LOBBY ==================== -->
+<div id="lobby" class="screen active">
+  <h1>CAMBIO</h1>
+  <p class="subtitle">Zubin can't cheat anymore</p>
+  <div class="lobby-form">
+    <input type="text" id="nameInput" placeholder="Your name" maxlength="20" autocomplete="off">
+    <button class="btn btn-primary" id="createBtn">Create Room</button>
+    <div style="display:flex;align-items:center;gap:8px;color:var(--muted)"><hr style="flex:1;border-color:#30363d"><span style="font-size:0.8rem">or</span><hr style="flex:1;border-color:#30363d"></div>
+    <div class="lobby-row">
+      <input type="text" id="codeInput" placeholder="Room code" maxlength="4" autocomplete="off" style="text-transform:uppercase">
+      <button class="btn btn-green" id="joinBtn">Join</button>
+    </div>
+    <p class="error-msg" id="lobbyError"></p>
+  </div>
+</div>
+
+<!-- ==================== WAITING ROOM ==================== -->
+<div id="waiting" class="screen">
+  <h2>Waiting for Players</h2>
+  <div class="room-code" id="roomCodeDisplay"></div>
+  <p style="color:var(--muted);font-size:0.8rem">Share this code with other players</p>
+  <ul class="player-list" id="playerList"></ul>
+  <button class="btn btn-green" id="startBtn" style="display:none">Start Game</button>
+  <p style="color:var(--muted);font-size:0.75rem">2-6 players required</p>
+</div>
+
+<!-- ==================== GAME ==================== -->
+<div id="game" class="screen">
+  <div class="game-container">
+    <div class="top-bar">
+      <div class="turn-info" id="turnInfo"></div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span class="room-badge" id="gameBadge"></span>
+        <button class="rules-toggle" id="rulesBtn">Rules</button>
+      </div>
+    </div>
+    <div class="opponents-area" id="opponents"></div>
+    <div class="table-center">
+      <div class="pile">
+        <div class="deck-card" id="deckPile"><span class="deck-count" id="deckCount"></span></div>
+        <span class="pile-label">Deck</span>
+      </div>
+      <div class="pile">
+        <div class="discard-pile" id="discardPile"></div>
+        <span class="pile-label">Discard</span>
+      </div>
+    </div>
+    <div class="drawn-area" id="drawnArea"></div>
+    <div class="status-bar" id="statusBar"></div>
+    <div class="my-hand">
+      <span class="my-hand-label" id="myHandLabel">Your Cards</span>
+      <div class="my-cards" id="myCards"></div>
+    </div>
+    <div class="action-bar" id="actionBar"></div>
+  </div>
+  <div class="one-hand">One hand only!</div>
+</div>
+
+<!-- ==================== GAME OVER ==================== -->
+<div id="gameover" class="screen">
+  <h2>Game Over</h2>
+  <div class="winner-name" id="winnerName"></div>
+  <p style="color:var(--muted);font-size:0.9rem" id="winnerSub"></p>
+  <table class="scores-table" id="scoresTable"></table>
+  <details class="round-scores" id="roundScores"><summary>Round History</summary><div id="roundHistory"></div></details>
+  <button class="btn btn-green" id="playAgainBtn" style="display:none">Play Again</button>
+  <button class="btn btn-primary btn-sm" id="backToLobbyBtn">Leave Room</button>
+</div>
+
+<!-- ==================== RULES OVERLAY ==================== -->
+<div class="rules-overlay" id="rulesOverlay">
+  <div class="rules-panel">
+    <button class="close-rules" id="closeRules">&times;</button>
+    <h3>Cambio Rules</h3>
+    <section><h4>Setup</h4><p>2-6 players, 54 cards (52 + 2 Jokers). Each player gets 4 face-down cards in a 2x2 grid. You peek at your bottom 2 cards for 5 seconds at the start.</p></section>
+    <section><h4>Points</h4><ul>
+      <li>Joker: 0 | Ace: 1 | 2-10: face value</li>
+      <li>Jack, Queen: 10 | Black King: 10</li>
+      <li>Red King (hearts/diamonds): -1</li>
+    </ul></section>
+    <section><h4>Your Turn</h4><p>Draw from deck, then either discard (triggers power if applicable) or swap with one of your cards (swapped card goes to discard, no power).</p></section>
+    <section><h4>Special Powers (on discard only)</h4><ul>
+      <li><b>7/8</b> - Peek at one of YOUR cards</li>
+      <li><b>9/10</b> - Peek at one of ANOTHER player's cards</li>
+      <li><b>J/Q</b> - Blind switch: swap any 2 cards without looking</li>
+      <li><b>Black King</b> - Look at any card, then optionally swap it with yours</li>
+    </ul></section>
+    <section><h4>Sticking</h4><p>When any card is discarded, you have 2 seconds to click one of YOUR cards if it matches the discard rank. Correct = card removed. Wrong = penalty card. First click wins!</p></section>
+    <section><h4>Cambio</h4><p>On your turn (before drawing), call Cambio. All other players get one final turn. Then all cards flip - lowest score wins! Cambio caller loses ties.</p></section>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// ======================== CONSTANTS ========================
+const PEEK_TIME = 5000;
+
+// ======================== SOCKET & STATE ========================
+const socket = io();
+let state = {};
+let myId = null;
+let myName = '';
+let roomCode = '';
+let selectionMode = null; // null, 'peekOwn', 'peekOther', 'blindSwitch1', 'blindSwitch2', 'kingPeek', 'kingSwap'
+let blindSwitchFirst = null; // { playerId, cardIndex }
+let peekingCards = new Map(); // key: "playerId:cardIndex" -> { card, timeout }
+let stickingActive = false;
+
+// ======================== SOUND ========================
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx;
+function ensureAudio() { if (!audioCtx) audioCtx = new AudioCtx(); }
+
+function playTone(freq, duration, type = 'sine', vol = 0.12) {
+  try {
+    ensureAudio();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch(e) {}
+}
+
+function sfxDraw() { playTone(800, 0.08, 'sine', 0.08); }
+function sfxDiscard() { playTone(400, 0.1, 'sine', 0.1); }
+function sfxStickOk() { playTone(523, 0.1); setTimeout(() => playTone(659, 0.1), 80); setTimeout(() => playTone(784, 0.15), 160); }
+function sfxStickFail() { playTone(300, 0.15, 'sawtooth', 0.1); setTimeout(() => playTone(200, 0.2, 'sawtooth', 0.1), 120); }
+function sfxCambio() { playTone(440, 0.15); setTimeout(() => playTone(554, 0.15), 100); setTimeout(() => playTone(659, 0.3), 200); }
+function sfxPeek() { playTone(600, 0.12, 'triangle', 0.08); }
+function sfxSwitch() { playTone(500, 0.08); setTimeout(() => playTone(600, 0.08), 60); }
+
+// ======================== DOM REFS ========================
+const $ = (id) => document.getElementById(id);
+const screens = { lobby: $('lobby'), waiting: $('waiting'), game: $('game'), gameover: $('gameover') };
+
+function showScreen(name) {
+  Object.values(screens).forEach(s => s.classList.remove('active'));
+  screens[name].classList.add('active');
+}
+
+// ======================== LOBBY ========================
+$('createBtn').onclick = () => {
+  const name = $('nameInput').value.trim();
+  if (!name) { $('lobbyError').textContent = 'Enter your name'; return; }
+  myName = name;
+  socket.emit('createRoom', name, (res) => {
+    if (res.error) { $('lobbyError').textContent = res.error; return; }
+    roomCode = res.code;
+    myId = socket.id;
+    showScreen('waiting');
+    $('roomCodeDisplay').textContent = res.code;
+  });
+};
+
+$('joinBtn').onclick = () => {
+  const name = $('nameInput').value.trim();
+  const code = $('codeInput').value.trim().toUpperCase();
+  if (!name) { $('lobbyError').textContent = 'Enter your name'; return; }
+  if (!code) { $('lobbyError').textContent = 'Enter room code'; return; }
+  myName = name;
+  socket.emit('joinRoom', code, name, (res) => {
+    if (res.error) { $('lobbyError').textContent = res.error; return; }
+    roomCode = code;
+    myId = socket.id;
+    showScreen('waiting');
+    $('roomCodeDisplay').textContent = code;
+  });
+};
+
+$('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('createBtn').click(); });
+$('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
+
+// ======================== WAITING ROOM ========================
+$('startBtn').onclick = () => socket.emit('startGame');
+
+// ======================== RULES ========================
+$('rulesBtn').onclick = () => $('rulesOverlay').classList.add('active');
+$('closeRules').onclick = () => $('rulesOverlay').classList.remove('active');
+$('rulesOverlay').onclick = (e) => { if (e.target === $('rulesOverlay')) $('rulesOverlay').classList.remove('active'); };
+
+// ======================== GAME OVER ========================
+$('playAgainBtn').onclick = () => socket.emit('playAgain');
+$('backToLobbyBtn').onclick = () => { showScreen('lobby'); roomCode = ''; };
+
+// ======================== CARD RENDERING ========================
+function suitSymbol(suit) {
+  const map = { hearts: '\u2665', diamonds: '\u2666', clubs: '\u2663', spades: '\u2660', red: '\u2605', black: '\u2605' };
+  return map[suit] || '';
+}
+
+function isRedSuit(suit) {
+  return suit === 'hearts' || suit === 'diamonds' || suit === 'red';
+}
+
+function renderCardFront(card, extraClass = '') {
+  if (!card) return '';
+  const red = isRedSuit(card.suit);
+  const colorClass = red ? 'red' : 'black';
+  if (card.rank === 'JOKER') {
+    return `<div class="card card-front ${colorClass} ${extraClass}"><span class="joker-label">JOKER</span><span class="suit">${suitSymbol(card.suit)}</span></div>`;
+  }
+  return `<div class="card card-front ${colorClass} ${extraClass}"><span class="rank">${card.rank}</span><span class="suit">${suitSymbol(card.suit)}</span></div>`;
+}
+
+function renderCardBack(extraClass = '') {
+  return `<div class="card card-back ${extraClass}"><span style="font-size:1.2rem;opacity:0.3">?</span></div>`;
+}
+
+// ======================== STATE RENDERING ========================
+function render() {
+  if (!state.phase) return;
+
+  if (state.phase === 'waiting') {
+    showScreen('waiting');
+    renderWaiting();
+    return;
+  }
+
+  if (state.phase === 'gameOver') return; // handled by gameOver event
+
+  showScreen('game');
+  renderTopBar();
+  renderOpponents();
+  renderTable();
+  renderDrawnArea();
+  renderMyHand();
+  renderActionBar();
+  renderStatus();
+}
+
+function renderWaiting() {
+  const list = $('playerList');
+  list.innerHTML = state.players.map(p =>
+    `<li><span class="dot"></span>${esc(p.name)}${p.id === state.hostId ? ' <span class="host-badge">HOST</span>' : ''}</li>`
+  ).join('');
+  $('startBtn').style.display = (socket.id === state.hostId && state.players.length >= 2) ? 'inline-flex' : 'none';
+}
+
+function renderTopBar() {
+  const current = state.players[state.currentTurn];
+  const isMyTurn = state.myIndex === state.currentTurn;
+  $('turnInfo').innerHTML = isMyTurn
+    ? '<span class="active-name">Your turn</span>'
+    : `<span class="active-name">${esc(current?.name || '')}</span>'s turn`;
+  $('gameBadge').textContent = state.roomCode;
+}
+
+function renderOpponents() {
+  const container = $('opponents');
+  const opponents = state.players.filter((_, i) => i !== state.myIndex);
+  container.innerHTML = opponents.map(p => {
+    const pIdx = state.players.findIndex(pl => pl.id === p.id);
+    const isTurn = pIdx === state.currentTurn;
+    const nameClass = p.connected ? '' : 'disconnected';
+    return `<div class="opponent ${isTurn ? 'is-turn' : ''}" data-pid="${p.id}">
+      <div class="opp-name ${nameClass}">${esc(p.name)}${!p.connected ? ' (DC)' : ''}</div>
+      <div class="opp-cards">${p.cards.map(c => {
+        if (c.empty) return '<div class="opp-card empty"></div>';
+        const peekKey = p.id + ':' + c.index;
+        const peeked = peekingCards.has(peekKey);
+        const highlight = shouldHighlightOppCard(p.id, c.index);
+        let cls = 'opp-card' + (highlight ? ' highlight' : '');
+        if (peeked) {
+          const pc = peekingCards.get(peekKey).card;
+          const red = isRedSuit(pc.suit);
+          return `<div class="${cls}" data-pid="${p.id}" data-cidx="${c.index}" style="background:${red ? '#5c1a1a' : '#1a3a5c'};font-size:0.45rem;flex-direction:column;line-height:1.1">${pc.rank === 'JOKER' ? 'JKR' : pc.rank}<span style="font-size:0.5rem">${suitSymbol(pc.suit)}</span></div>`;
+        }
+        return `<div class="${cls}" data-pid="${p.id}" data-cidx="${c.index}"></div>`;
+      }).join('')}</div>
+    </div>`;
+  }).join('');
+
+  // Click handlers for opponent cards
+  container.querySelectorAll('.opp-card[data-pid]').forEach(el => {
+    el.onclick = () => onOppCardClick(el.dataset.pid, parseInt(el.dataset.cidx));
+  });
+}
+
+function shouldHighlightOppCard(playerId, cardIndex) {
+  if (selectionMode === 'peekOther' || selectionMode === 'kingPeek') return true;
+  if (selectionMode === 'blindSwitch1' || selectionMode === 'blindSwitch2') return true;
+  return false;
+}
+
+function renderTable() {
+  $('deckCount').textContent = state.deckCount;
+  const deck = $('deckPile');
+  const isMyTurn = state.myIndex === state.currentTurn;
+  deck.className = 'deck-card' + (isMyTurn && state.phase === 'playing' ? ' clickable' : '');
+  deck.onclick = (isMyTurn && state.phase === 'playing') ? () => { sfxDraw(); socket.emit('drawCard'); } : null;
+
+  const discard = $('discardPile');
+  if (state.discardTop) {
+    const red = isRedSuit(state.discardTop.suit);
+    const colorClass = red ? 'red' : 'black';
+    const rankLabel = state.discardTop.rank === 'JOKER' ? 'JKR' : state.discardTop.rank;
+    discard.innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f0f0f0;border-radius:6px;font-weight:700;color:${red ? '#d32f2f' : '#212121'}"><span style="font-size:1rem;line-height:1">${rankLabel}</span><span style="font-size:0.8rem">${suitSymbol(state.discardTop.suit)}</span></div>`;
+    discard.classList.add('has-card');
+  } else {
+    discard.innerHTML = '<span style="color:var(--muted);font-size:0.7rem">Empty</span>';
+    discard.classList.remove('has-card');
+  }
+  discard.classList.toggle('sticking', stickingActive);
+}
+
+function renderDrawnArea() {
+  const area = $('drawnArea');
+  if (state.drawnCard && state.hasDrawn) {
+    area.innerHTML = `
+      <div class="drawn-card-wrapper">
+        <div class="drawn-label">Drawn Card</div>
+        ${renderCardFront(state.drawnCard, 'clickable')}
+      </div>`;
+    area.querySelector('.card')?.addEventListener('click', () => {
+      sfxDiscard();
+      socket.emit('discardDrawn');
+    });
+  } else {
+    area.innerHTML = '';
+  }
+}
+
+function renderMyHand() {
+  const me = state.players[state.myIndex];
+  if (!me) return;
+  const container = $('myCards');
+  container.innerHTML = me.cards.map(c => {
+    if (c.empty) return `<div class="card empty-slot"></div>`;
+    const peekKey = me.id + ':' + c.index;
+    const peeked = peekingCards.has(peekKey);
+
+    let cls = 'card';
+    let content = '';
+
+    if (c.known && c.card) {
+      const red = isRedSuit(c.card.suit);
+      cls += ` card-front ${red ? 'red' : 'black'}`;
+      content = c.card.rank === 'JOKER'
+        ? `<span class="joker-label">JOKER</span><span class="suit">${suitSymbol(c.card.suit)}</span>`
+        : `<span class="rank">${c.card.rank}</span><span class="suit">${suitSymbol(c.card.suit)}</span>`;
+    } else if (peeked) {
+      const pc = peekingCards.get(peekKey).card;
+      const red = isRedSuit(pc.suit);
+      cls += ` card-front ${red ? 'red' : 'black'} peek-reveal`;
+      content = pc.rank === 'JOKER'
+        ? `<span class="joker-label">JOKER</span><span class="suit">${suitSymbol(pc.suit)}</span>`
+        : `<span class="rank">${pc.rank}</span><span class="suit">${suitSymbol(pc.suit)}</span>`;
+    } else {
+      cls += ' card-back';
+      content = '<span style="font-size:1.2rem;opacity:0.3">?</span>';
+    }
+
+    // Determine clickability
+    const clickable = isMyCardClickable(c.index);
+    if (clickable) cls += ' clickable';
+    if (stickingActive && state.stickDiscarder !== myId) cls += ' stickable';
+
+    return `<div class="${cls}" data-cidx="${c.index}">${content}</div>`;
+  }).join('');
+
+  container.querySelectorAll('.card[data-cidx]').forEach(el => {
+    el.onclick = () => onMyCardClick(parseInt(el.dataset.cidx));
+  });
+}
+
+function isMyCardClickable(cardIndex) {
+  if (state.hasDrawn && state.phase === 'drawn') return true; // swap target
+  if (selectionMode === 'peekOwn') return true;
+  if (selectionMode === 'blindSwitch1' || selectionMode === 'blindSwitch2') return true;
+  if (selectionMode === 'kingPeek') return true;
+  if (selectionMode === 'kingSwap') return true;
+  if (stickingActive && state.stickDiscarder !== myId) return true;
+  return false;
+}
+
+function renderActionBar() {
+  const bar = $('actionBar');
+  const isMyTurn = state.myIndex === state.currentTurn;
+  let html = '';
+
+  if (isMyTurn && state.phase === 'playing' && !state.cambioCallerId) {
+    html += `<button class="btn btn-gold btn-sm" id="cambioBtn">Call Cambio</button>`;
+  }
+
+  if (state.phase === 'kingDecision' && state.powerState?.playerId === myId) {
+    html += `<button class="btn btn-primary btn-sm" id="kingPassBtn">Pass (no swap)</button>`;
+  }
+
+  bar.innerHTML = html;
+
+  if ($('cambioBtn')) $('cambioBtn').onclick = () => { sfxCambio(); socket.emit('callCambio'); };
+  if ($('kingPassBtn')) $('kingPassBtn').onclick = () => socket.emit('kingPass');
+}
+
+function renderStatus() {
+  const bar = $('statusBar');
+  const isMyTurn = state.myIndex === state.currentTurn;
+
+  if (state.phase === 'peeking') {
+    bar.innerHTML = '<span class="highlight">Memorize your bottom 2 cards!</span>';
+    return;
+  }
+  if (state.phase === 'sticking') {
+    bar.innerHTML = stickingActive
+      ? '<span class="highlight">Sticking window! Click a matching card!</span>'
+      : '';
+    return;
+  }
+  if (state.cambioCalledBy) {
+    bar.innerHTML = `<span class="highlight">${esc(state.cambioCalledBy)}</span> called Cambio! Final turns...`;
+    return;
+  }
+  if (state.phase === 'power' && state.powerState) {
+    if (state.powerState.playerId === myId) {
+      const msgs = {
+        peekOwn: 'Select one of YOUR cards to peek at',
+        peekOther: "Select one of another player's cards to peek at",
+        blindSwitch: selectionMode === 'blindSwitch2' ? 'Now select the SECOND card to swap' : 'Select the FIRST card to swap (any player)',
+        kingPower: 'Select any card to look at',
+      };
+      bar.innerHTML = `<span class="highlight">${msgs[state.powerState.type] || ''}</span>`;
+    } else {
+      const pName = state.players.find(p => p.id === state.powerState.playerId)?.name || '';
+      bar.innerHTML = `${esc(pName)} is using a power...`;
+    }
+    return;
+  }
+  if (state.phase === 'kingDecision' && state.powerState?.playerId === myId) {
+    bar.innerHTML = '<span class="highlight">Swap the peeked card with one of yours, or pass</span>';
+    return;
+  }
+  if (isMyTurn && state.phase === 'playing') {
+    bar.innerHTML = '<span class="highlight">Draw a card from the deck</span>';
+    return;
+  }
+  if (isMyTurn && state.phase === 'drawn') {
+    const dc = state.drawnCard;
+    const hasPower = dc && (['7','8','9','10','J','Q'].includes(dc.rank) || (dc.rank === 'K' && (dc.suit === 'spades' || dc.suit === 'clubs')));
+    if (hasPower) {
+      bar.innerHTML = '<span class="highlight">Discard to use power (click drawn card) or replace with existing (click one of your cards)</span>';
+    } else {
+      bar.innerHTML = '<span class="highlight">Discard (click drawn card) or replace with existing (click one of your cards)</span>';
+    }
+    return;
+  }
+  bar.innerHTML = '';
+}
+
+// ======================== CLICK HANDLERS ========================
+function onMyCardClick(cardIndex) {
+  if (stickingActive && state.stickDiscarder !== myId) {
+    socket.emit('stickCard', cardIndex);
+    return;
+  }
+
+  if (state.hasDrawn && state.phase === 'drawn') {
+    sfxSwitch();
+    socket.emit('swapCard', cardIndex);
+    return;
+  }
+
+  if (selectionMode === 'peekOwn') {
+    sfxPeek();
+    socket.emit('usePower', { cardIndex });
+    selectionMode = null;
+    return;
+  }
+
+  if (selectionMode === 'blindSwitch1') {
+    blindSwitchFirst = { playerId: myId, cardIndex };
+    selectionMode = 'blindSwitch2';
+    render();
+    return;
+  }
+
+  if (selectionMode === 'blindSwitch2') {
+    if (blindSwitchFirst.playerId === myId && blindSwitchFirst.cardIndex === cardIndex) return;
+    sfxSwitch();
+    socket.emit('usePower', {
+      player1Id: blindSwitchFirst.playerId,
+      card1Index: blindSwitchFirst.cardIndex,
+      player2Id: myId,
+      card2Index: cardIndex,
+    });
+    selectionMode = null;
+    blindSwitchFirst = null;
+    return;
+  }
+
+  if (selectionMode === 'kingPeek') {
+    sfxPeek();
+    socket.emit('usePower', { targetPlayerId: myId, cardIndex });
+    selectionMode = null;
+    return;
+  }
+
+  if (selectionMode === 'kingSwap') {
+    sfxSwitch();
+    socket.emit('kingSwap', cardIndex);
+    selectionMode = null;
+    return;
+  }
+}
+
+function onOppCardClick(playerId, cardIndex) {
+  if (selectionMode === 'peekOther') {
+    sfxPeek();
+    socket.emit('usePower', { targetPlayerId: playerId, cardIndex });
+    selectionMode = null;
+    return;
+  }
+
+  if (selectionMode === 'blindSwitch1') {
+    blindSwitchFirst = { playerId, cardIndex };
+    selectionMode = 'blindSwitch2';
+    render();
+    return;
+  }
+
+  if (selectionMode === 'blindSwitch2') {
+    if (blindSwitchFirst.playerId === playerId && blindSwitchFirst.cardIndex === cardIndex) return;
+    sfxSwitch();
+    socket.emit('usePower', {
+      player1Id: blindSwitchFirst.playerId,
+      card1Index: blindSwitchFirst.cardIndex,
+      player2Id: playerId,
+      card2Index: cardIndex,
+    });
+    selectionMode = null;
+    blindSwitchFirst = null;
+    return;
+  }
+
+  if (selectionMode === 'kingPeek') {
+    sfxPeek();
+    socket.emit('usePower', { targetPlayerId: playerId, cardIndex });
+    selectionMode = null;
+    return;
+  }
+}
+
+// ======================== SOCKET EVENTS ========================
+socket.on('connect', () => {
+  myId = socket.id;
+  // Try to rejoin if we have room info
+  if (roomCode && myName) {
+    socket.emit('rejoin', roomCode, myName, (res) => {
+      if (res.success) {
+        if (res.phase === 'waiting' || res.phase === 'gameOver') {
+          showScreen('waiting');
+        }
+      }
+    });
+  }
+});
+
+socket.on('gameState', (s) => {
+  state = s;
+  myId = socket.id;
+
+  // Enter selection mode based on power state
+  if (s.phase === 'power' && s.powerState?.playerId === myId) {
+    if (s.powerState.type === 'peekOwn' && !s.powerState.resolved) selectionMode = 'peekOwn';
+    else if (s.powerState.type === 'peekOther' && !s.powerState.resolved) selectionMode = 'peekOther';
+    else if (s.powerState.type === 'blindSwitch' && !s.powerState.resolved && selectionMode !== 'blindSwitch2') selectionMode = 'blindSwitch1';
+    else if (s.powerState.type === 'kingPower' && !s.powerState.resolved) selectionMode = 'kingPeek';
+  } else if (s.phase === 'kingDecision' && s.powerState?.playerId === myId && s.powerState.awaitingDecision) {
+    selectionMode = 'kingSwap';
+  } else if (s.phase !== 'power' && s.phase !== 'kingDecision') {
+    if (selectionMode !== 'blindSwitch2') selectionMode = null;
+  }
+
+  render();
+});
+
+socket.on('peekPhase', (cards) => {
+  // Show bottom 2 cards temporarily
+  cards.forEach(c => {
+    const key = myId + ':' + c.index;
+    peekingCards.set(key, { card: c.card });
+  });
+  setTimeout(() => {
+    cards.forEach(c => peekingCards.delete(myId + ':' + c.index));
+    render();
+  }, PEEK_TIME - 200);
+  render();
+});
+
+socket.on('peekEnd', () => {
+  peekingCards.clear();
+  render();
+});
+
+socket.on('action', (action) => {
+  switch (action.type) {
+    case 'stickingWindow':
+      stickingActive = true;
+      peekingCards.clear(); // Clear any leftover power peeks
+      render();
+      setTimeout(() => { stickingActive = false; render(); }, 2100);
+      break;
+
+    case 'stickResult':
+      stickingActive = false;
+      if (action.success) sfxStickOk(); else sfxStickFail();
+      showToast(action.success
+        ? `${action.stickerName} stuck correctly!`
+        : `${action.stickerName} stuck wrong! Penalty card.`,
+        action.success ? 'green' : 'red');
+      render();
+      break;
+
+    case 'cambioCalled':
+      sfxCambio();
+      showCambioFlash(action.playerName);
+      break;
+
+    case 'powerPeek': {
+      const targetId = action.targetPlayerId || myId;
+      const key = targetId + ':' + action.cardIndex;
+      peekingCards.set(key, { card: action.card });
+      sfxPeek();
+      render();
+      const dur = action.duration || 3000;
+      setTimeout(() => { peekingCards.delete(key); render(); }, dur);
+      break;
+    }
+
+    case 'kingPeek': {
+      const targetId = action.targetPlayerId;
+      const key = targetId + ':' + action.cardIndex;
+      peekingCards.set(key, { card: action.card });
+      sfxPeek();
+      selectionMode = 'kingSwap';
+      render();
+      break;
+    }
+
+    case 'powerUsed':
+      // Informational for other players
+      break;
+
+    case 'blindSwitch':
+      sfxSwitch();
+      selectionMode = null;
+      blindSwitchFirst = null;
+      break;
+
+    case 'kingSwap':
+      // Clear peeked cards for king
+      peekingCards.clear();
+      selectionMode = null;
+      break;
+
+    case 'cardDiscarded':
+      sfxDiscard();
+      break;
+
+    case 'cardSwapped':
+      sfxSwitch();
+      break;
+
+    case 'playerDrew':
+      sfxDraw();
+      break;
+
+    case 'playerDisconnected':
+      showToast(`${action.playerName} disconnected. Waiting for reconnect...`, 'red');
+      break;
+
+    case 'playerForfeited':
+      showToast(`${action.playerName} forfeited.`, 'red');
+      break;
+  }
+});
+
+socket.on('gameOver', (data) => {
+  showScreen('gameover');
+  peekingCards.clear();
+  selectionMode = null;
+  stickingActive = false;
+
+  $('winnerName').textContent = data.winner.name + ' wins!';
+  $('winnerSub').textContent = `${data.winner.total} points${data.winner.calledCambio ? ' (called Cambio)' : ''}`;
+
+  let tableHtml = '<thead><tr><th>#</th><th>Player</th><th>Cards</th><th>Score</th></tr></thead><tbody>';
+  data.scores.forEach((s, i) => {
+    const isWinner = i === 0;
+    tableHtml += `<tr class="${isWinner ? 'winner-row' : ''}">
+      <td>${i + 1}</td>
+      <td>${esc(s.name)}${s.calledCambio ? ' *' : ''}</td>
+      <td><div class="cards-display">${s.cards.map(c =>
+        `<span class="mini-card${isRedSuit(c.suit) ? ' red' : ''}">${c.rank === 'JOKER' ? 'JKR' : c.rank}${suitSymbol(c.suit)}</span>`
+      ).join('')}</div></td>
+      <td><b>${s.total}</b></td>
+    </tr>`;
+  });
+  tableHtml += '</tbody>';
+  $('scoresTable').innerHTML = tableHtml;
+
+  // Round history
+  if (data.roundScores.length > 1) {
+    let hist = '<table style="width:100%;font-size:0.8rem;margin-top:8px;border-collapse:collapse">';
+    hist += '<tr><th style="text-align:left;padding:4px">Player</th>';
+    data.roundScores.forEach((_, i) => hist += `<th style="padding:4px">R${i + 1}</th>`);
+    hist += '<th style="padding:4px">Total</th></tr>';
+    const names = data.roundScores[0].map(s => s.name);
+    names.forEach(name => {
+      hist += `<tr><td style="padding:4px">${esc(name)}</td>`;
+      let total = 0;
+      data.roundScores.forEach(round => {
+        const s = round.find(r => r.name === name);
+        const pts = s ? s.total : 0;
+        total += pts;
+        hist += `<td style="padding:4px;text-align:center">${pts}</td>`;
+      });
+      hist += `<td style="padding:4px;text-align:center;font-weight:700">${total}</td></tr>`;
+    });
+    hist += '</table>';
+    $('roundHistory').innerHTML = hist;
+    $('roundScores').style.display = 'block';
+  } else {
+    $('roundScores').style.display = 'none';
+  }
+
+  $('playAgainBtn').style.display = (state.hostId === myId) ? 'inline-flex' : 'none';
+  spawnConfetti();
+});
+
+socket.on('drawnCard', (card) => {
+  // Server already updates state, this is just for immediate feedback
+});
+
+// ======================== UI HELPERS ========================
+function esc(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function showToast(msg, color = 'accent') {
+  const toast = document.createElement('div');
+  toast.style.cssText = `position:fixed;top:60px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--${color});color:var(--${color});padding:8px 20px;border-radius:var(--radius);font-size:0.85rem;z-index:80;animation:fadeIn 0.2s ease;white-space:nowrap;`;
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 2500);
+}
+
+function showCambioFlash(playerName) {
+  const overlay = document.createElement('div');
+  overlay.className = 'cambio-flash';
+  overlay.innerHTML = `<div><h1>CAMBIO!</h1><div class="caller">${esc(playerName)}</div></div>`;
+  document.body.appendChild(overlay);
+  setTimeout(() => overlay.remove(), 2000);
+}
+
+function spawnConfetti() {
+  const container = document.createElement('div');
+  container.className = 'confetti-container';
+  document.body.appendChild(container);
+  const colors = ['#f85149', '#58a6ff', '#3fb950', '#d29922', '#f778ba', '#a371f7'];
+  for (let i = 0; i < 80; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti';
+    el.style.left = Math.random() * 100 + '%';
+    el.style.background = colors[Math.floor(Math.random() * colors.length)];
+    el.style.animationDuration = (1.5 + Math.random() * 2) + 's';
+    el.style.animationDelay = (Math.random() * 0.8) + 's';
+    el.style.width = (6 + Math.random() * 8) + 'px';
+    el.style.height = (6 + Math.random() * 8) + 'px';
+    el.style.borderRadius = Math.random() > 0.5 ? '50%' : '0';
+    container.appendChild(el);
+  }
+  setTimeout(() => container.remove(), 5000);
+}
+</script>
+</body>
+</html>
